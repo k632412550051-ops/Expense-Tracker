@@ -143,6 +143,7 @@ export function useFirebaseData() {
             reimbursementReminderDate: data.reimbursementReminderDate,
             isAmortized: data.isAmortized || false,
             amortizedMonths: data.amortizedMonths || undefined,
+            createdAt: typeof data.createdAt === 'string' ? data.createdAt : undefined,
           });
         });
 
@@ -289,7 +290,8 @@ export function useFirebaseData() {
         const newId = 'guest_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8);
         const newExpense: Expense = {
           ...expense,
-          id: newId
+          id: newId,
+          createdAt: new Date().toISOString()
         };
         setExpenses(prev => {
           const next = [newExpense, ...prev];

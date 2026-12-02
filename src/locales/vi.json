@@ -139,7 +139,12 @@
     "totalExpense": "Tổng chi",
     "totalIncome": "Tổng thu",
     "noTransactionsDay": "Không có giao dịch nào vào ngày này.",
-    "close": "Đóng"
+    "close": "Đóng",
+    "sortByDate": "Theo ngày chi tiêu",
+    "sortRecentlyAdded": "Mới thêm gần nhất",
+    "recentAllMonthsSubtitle": "Tất cả các tháng • {{count}} giao dịch mới nhập",
+    "emptyRecentTransactions": "Không tìm thấy giao dịch nào phù hợp.",
+    "addedAt": "Nhập lúc {{time}}"
   },
   "budgetAlerts": {
     "title": "Hạn mức ngân sách",

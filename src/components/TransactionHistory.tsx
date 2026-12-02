@@ -15,7 +15,8 @@ import {
   ArrowUpRight, 
   ArrowDownLeft,
   CalendarDays,
-  ShieldCheck
+  ShieldCheck,
+  Clock
 } from 'lucide-react';
 
 interface TransactionHistoryProps {
@@ -43,11 +44,14 @@ export function TransactionHistory({
   const { translateCategory } = useCategoryTranslation();
 
   const [viewMode, setViewMode] = useState<'calendar' | 'list'>('calendar');
+  const [sortMode, setSortMode] = useState<'date' | 'recently_added'>('date');
   const [filterCategory, setFilterCategory] = useState<string>('ALL');
   const [filterResolved, setFilterResolved] = useState<'all' | 'pending' | 'resolved'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedDayDate, setSelectedDayDate] = useState<string | null>(null);
   const [showAllInList, setShowAllInList] = useState<boolean>(false);
+
+  const isRecentlyAddedMode = viewMode === 'list' && sortMode === 'recently_added';
 
   // Parse current year and month (1-indexed)
   const [yearStr, monthStr] = currentMonth.split('-');
@@ -59,23 +63,62 @@ export function TransactionHistory({
     return (new Date(Date.now() - tz)).toISOString().split('T')[0];
   }, []);
 
-  // Filtered transactions for current month
+  const getEntryCreatedTime = (exp: Expense): number => {
+    if (exp.createdAt) {
+      const ms = Date.parse(exp.createdAt);
+      if (!Number.isNaN(ms)) return ms;
+    }
+    if (exp.id?.startsWith('guest_')) {
+      const parts = exp.id.split('_');
+      const ms = Number(parts[1]);
+      if (!Number.isNaN(ms) && ms > 1000000000000) return ms;
+    }
+    return 0;
+  };
+
+  const formatEntryTimestamp = (ms: number): string => {
+    const date = new Date(ms);
+    const hh = date.getHours().toString().padStart(2, '0');
+    const mm = date.getMinutes().toString().padStart(2, '0');
+    const dd = date.getDate().toString().padStart(2, '0');
+    const mo = (date.getMonth() + 1).toString().padStart(2, '0');
+    const yyyy = date.getFullYear();
+    return `${hh}:${mm} · ${dd}/${mo}/${yyyy}`;
+  };
+
+  // Shared non-month attribute matcher
+  const matchesAttributeFilters = (exp: Expense) => {
+    const matchCat = filterCategory === 'ALL' || exp.category === filterCategory;
+    const translatedCat = translateCategory(exp.category);
+    const matchSearch = !searchQuery ||
+      exp.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      translatedCat.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (exp.note && exp.note.toLowerCase().includes(searchQuery.toLowerCase()));
+    const matchResolved =
+      filterResolved === 'all' ||
+      (filterResolved === 'pending' && exp.isReimbursable && !exp.isResolved) ||
+      (filterResolved === 'resolved' && exp.isReimbursable && exp.isResolved);
+    return matchCat && matchSearch && matchResolved;
+  };
+
+  // Filtered transactions for current month (Calendar & default List)
   const filteredCurrentMonthTransactions = useMemo(() => {
-    return expenses.filter(exp => {
-      const matchMonth = exp.date.startsWith(currentMonth);
-      const matchCat = filterCategory === 'ALL' || exp.category === filterCategory;
-      const translatedCat = translateCategory(exp.category);
-      const matchSearch = !searchQuery || 
-        exp.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        translatedCat.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (exp.note && exp.note.toLowerCase().includes(searchQuery.toLowerCase()));
-      const matchResolved = 
-        filterResolved === 'all' ||
-        (filterResolved === 'pending' && exp.isReimbursable && !exp.isResolved) ||
-        (filterResolved === 'resolved' && exp.isReimbursable && exp.isResolved);
-      return matchMonth && matchCat && matchSearch && matchResolved;
-    });
+    return expenses.filter(exp => exp.date.startsWith(currentMonth) && matchesAttributeFilters(exp));
   }, [expenses, currentMonth, filterCategory, searchQuery, filterResolved, translateCategory]);
+
+  // Active List transactions (all months sorted by createdAt desc when recently_added is active in List view)
+  const listTransactions = useMemo(() => {
+    if (!isRecentlyAddedMode) {
+      return filteredCurrentMonthTransactions;
+    }
+    const allFiltered = expenses.filter(matchesAttributeFilters);
+    return [...allFiltered].sort((a, b) => {
+      const timeA = getEntryCreatedTime(a);
+      const timeB = getEntryCreatedTime(b);
+      if (timeA !== timeB) return timeB - timeA;
+      return (b.date || '').localeCompare(a.date || '');
+    });
+  }, [isRecentlyAddedMode, filteredCurrentMonthTransactions, expenses, filterCategory, searchQuery, filterResolved, translateCategory]);
 
   // Group transactions by date
   const transactionsByDate = useMemo(() => {
@@ -181,14 +224,19 @@ export function TransactionHistory({
               <div className="overflow-hidden min-h-[18px]">
                 <AnimatePresence mode="wait" initial={false}>
                   <motion.p 
-                    key={`month-label-${currentMonth}`}
+                    key={isRecentlyAddedMode ? `recent-label-${listTransactions.length}` : `month-label-${currentMonth}`}
                     initial={{ opacity: 0, y: 4 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -4 }}
                     transition={{ duration: 0.16 }}
-                    className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5"
+                    className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5 tabular-nums"
                   >
-                    {t('history.monthSubtitle', { month: monthStr, year: yearStr, count: filteredCurrentMonthTransactions.length })}
+                    {isRecentlyAddedMode
+                      ? t('history.recentAllMonthsSubtitle', {
+                          count: listTransactions.length,
+                          defaultValue: `Tất cả các tháng • ${listTransactions.length} giao dịch mới nhập`,
+                        })
+                      : t('history.monthSubtitle', { month: monthStr, year: yearStr, count: filteredCurrentMonthTransactions.length })}
                   </motion.p>
                 </AnimatePresence>
               </div>
@@ -322,6 +370,30 @@ export function TransactionHistory({
                 </option>
               </select>
             </div>
+
+            {/* Sort Order Filter (List Mode Only) */}
+            {viewMode === 'list' && (
+              <div className="flex items-center gap-1.5">
+                <Clock className="w-4 h-4 text-blue-600 dark:text-cyan-400 shrink-0" />
+                <select
+                  id="transaction-sort-order"
+                  name="transaction-sort-order"
+                  value={sortMode}
+                  onChange={(e) => {
+                    setSortMode(e.target.value as 'date' | 'recently_added');
+                    setShowAllInList(false);
+                  }}
+                  className="border border-white/80 dark:border-white/15 rounded-2xl text-slate-700 dark:text-white bg-white/70 dark:bg-slate-900/70 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 transition-all shadow-2xs font-medium cursor-pointer"
+                >
+                  <option value="date" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
+                    {t('history.sortByDate', { defaultValue: 'Theo ngày chi tiêu' })}
+                  </option>
+                  <option value="recently_added" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
+                    {t('history.sortRecentlyAdded', { defaultValue: 'Mới thêm gần nhất' })}
+                  </option>
+                </select>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -477,7 +549,7 @@ export function TransactionHistory({
         ) : (
           /* List View Mode with Liquid Glass rows */
           <motion.div
-            key={`list-view-${currentMonth}`}
+            key={`list-view-${isRecentlyAddedMode ? 'recent' : currentMonth}`}
             initial={{ 
               opacity: 0, 
               y: 8,
@@ -493,7 +565,7 @@ export function TransactionHistory({
             className="p-4 sm:p-6"
           >
             <AnimatePresence mode="wait">
-              {filteredCurrentMonthTransactions.length === 0 ? (
+              {listTransactions.length === 0 ? (
                 <motion.div 
                   key="empty-list"
                   initial={{ opacity: 0, y: 8 }}
@@ -502,17 +574,20 @@ export function TransactionHistory({
                   transition={{ duration: 0.2 }}
                   className="text-center py-14 text-slate-400 dark:text-slate-500 text-sm"
                 >
-                  {t('history.emptyTransactions', { month: monthStr, year: yearStr })}
+                  {isRecentlyAddedMode
+                    ? t('history.emptyRecentTransactions', { defaultValue: 'Không tìm thấy giao dịch nào phù hợp.' })
+                    : t('history.emptyTransactions', { month: monthStr, year: yearStr })}
                 </motion.div>
               ) : (
                 <div key="list-container" className="flex flex-col gap-2.5">
                   <AnimatePresence initial={false} mode="popLayout">
                     {(showAllInList 
-                      ? filteredCurrentMonthTransactions 
-                      : filteredCurrentMonthTransactions.slice(0, 5)
+                      ? listTransactions 
+                      : listTransactions.slice(0, 5)
                     ).map((exp) => {
                       const catColor = getCategoryColor(exp.category, exp.type, categoryColors);
                       const isIncome = exp.type === 'income';
+                      const createdMs = isRecentlyAddedMode ? getEntryCreatedTime(exp) : 0;
 
                       return (
                         <motion.div 
@@ -540,7 +615,7 @@ export function TransactionHistory({
                                 {translateCategory(exp.category)}
                               </span>
                               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                                <span className="font-semibold text-slate-600 dark:text-slate-300">
+                                <span className="font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
                                   {exp.date.split('-').reverse().join('/')}
                                 </span>
                                 {exp.note && (
@@ -549,6 +624,18 @@ export function TransactionHistory({
                                   </span>
                                 )}
                               </div>
+
+                              {isRecentlyAddedMode && createdMs > 0 && (
+                                <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
+                                  <Clock className="w-3 h-3 text-blue-500/80 dark:text-cyan-400/80 shrink-0" />
+                                  <span>
+                                    {t('history.addedAt', {
+                                      time: formatEntryTimestamp(createdMs),
+                                      defaultValue: `Nhập lúc ${formatEntryTimestamp(createdMs)}`,
+                                    })}
+                                  </span>
+                                </div>
+                              )}
                               
                               {exp.isReimbursable && (
                                 <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
@@ -612,7 +699,7 @@ export function TransactionHistory({
                     })}
                   </AnimatePresence>
 
-                  {filteredCurrentMonthTransactions.length > 5 && (
+                  {listTransactions.length > 5 && (
                     <button
                       type="button"
                       id="toggle-show-all-list-btn"
@@ -622,7 +709,7 @@ export function TransactionHistory({
                       {showAllInList ? (
                         <span>{t('history.collapseList')}</span>
                       ) : (
-                        <span>{t('history.showMore', { count: filteredCurrentMonthTransactions.length - 5 })}</span>
+                        <span>{t('history.showMore', { count: listTransactions.length - 5 })}</span>
                       )}
                     </button>
                   )}

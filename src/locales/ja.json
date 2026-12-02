@@ -139,7 +139,12 @@
     "totalExpense": "総支出",
     "totalIncome": "総収入",
     "noTransactionsDay": "この日の取引記録はありません。",
-    "close": "閉じる"
+    "close": "閉じる",
+    "sortByDate": "取引日順",
+    "sortRecentlyAdded": "最近追加した順",
+    "recentAllMonthsSubtitle": "全期間 • {{count}}件（追加日時順）",
+    "emptyRecentTransactions": "一致する取引が見つかりませんでした。",
+    "addedAt": "登録: {{time}}"
   },
   "budgetAlerts": {
     "title": "予算上限",

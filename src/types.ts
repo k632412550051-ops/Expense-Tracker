@@ -88,6 +88,7 @@ export interface Expense {
   // Lump-sum / Amortized payment (Thanh toán gộp)
   isAmortized?: boolean;
   amortizedMonths?: string[]; // List of YYYY-MM months to distribute the expense across
+  createdAt?: string; // ISO timestamp when the transaction was recorded
 }
 
 export type BudgetMap = Record<Category, number>;

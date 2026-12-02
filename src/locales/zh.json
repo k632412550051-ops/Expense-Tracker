@@ -139,7 +139,12 @@
     "totalExpense": "总支出",
     "totalIncome": "总收入",
     "noTransactionsDay": "该日期暂无交易记录。",
-    "close": "关闭"
+    "close": "关闭",
+    "sortByDate": "按交易日期",
+    "sortRecentlyAdded": "最近添加",
+    "recentAllMonthsSubtitle": "全部月份 • {{count}}笔交易（按添加时间）",
+    "emptyRecentTransactions": "未找到符合条件的交易记录。",
+    "addedAt": "添加于 {{time}}"
   },
   "budgetAlerts": {
     "title": "预算限额",

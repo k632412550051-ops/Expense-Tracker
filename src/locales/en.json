@@ -139,7 +139,12 @@
     "totalExpense": "Total Expense",
     "totalIncome": "Total Income",
     "noTransactionsDay": "No transactions recorded for this day.",
-    "close": "Close"
+    "close": "Close",
+    "sortByDate": "By transaction date",
+    "sortRecentlyAdded": "Recently added (All)",
+    "recentAllMonthsSubtitle": "All months • {{count}} transactions (recently added)",
+    "emptyRecentTransactions": "No matching transactions found.",
+    "addedAt": "Added {{time}}"
   },
   "budgetAlerts": {
     "title": "Budget Limits",
